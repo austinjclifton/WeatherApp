@@ -1,0 +1,14 @@
+name = "weather-proxy"
+main = "src/index.js"
+compatibility_date = "2024-09-01"
+
+# Secrets (set with `wrangler secret put TOMORROW_IO_API_KEY` — do NOT put it here):
+#   TOMORROW_IO_API_KEY
+#
+# The iOS app calls:
+#   GET $(BACKEND_BASE_URL)/weather?latitude=…&longitude=…&fields=…&timesteps=…&units=…
+#
+# Phase 1 only exposes /weather. /v1/summarize (AI summary) is intentionally NOT here yet.
+
+[observability]
+enabled = true

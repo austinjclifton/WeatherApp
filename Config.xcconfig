@@ -1,0 +1,15 @@
+// Config.xcconfig
+//
+// Build-time configuration injected into Info.plist via $(BACKEND_BASE_URL).
+// The iOS app reads this value at runtime through AppConfig.backendBaseURL.
+//
+// The iOS bundle must NOT contain any provider API keys (Tomorrow.io, OpenAI).
+// All provider traffic is routed through the backend proxy.
+//
+// Debug:    local wrangler dev server (default: http://127.0.0.1:8787)
+// Release:  your deployed Cloudflare Worker URL, e.g. https://weather-proxy.your-domain.workers.dev
+//
+// Rotate the existing Tomorrow.io API key at https://app.tomorrow.io before shipping,
+// then set TOMORROW_IO_API_KEY as a Cloudflare Worker secret (see backend/weather-proxy/README.md).
+
+BACKEND_BASE_URL = http://127.0.0.1:8787

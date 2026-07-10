@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+
+# Xcode
+*.xcuserstate
+xcuserdata/
+DerivedData/
+build/
+
+# Cloudflare Worker — local-only secrets
+backend/weather-proxy/.dev.vars
+backend/weather-proxy/.dev.vars.*
+backend/weather-proxy/node_modules/
+
+# Node (in case the worker folder ever gets package.json / package-lock.json)
+node_modules/
+npm-debug.log*
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Packages/
+Package.pins
+Package.resolved
+*.xcodeproj/project.xcworkspace/xcuserdata/
