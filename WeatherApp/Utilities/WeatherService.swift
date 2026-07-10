@@ -14,6 +14,29 @@ struct WeatherService {
     // The iOS bundle no longer holds a provider API key. All Tomorrow.io traffic is
     // routed through the backend proxy, which injects the key server-side.
 
+    /// Human-readable breakdown of a `DecodingError`. Used by the debug logging in
+    /// `fetchWeatherData` so the on-device console shows exactly which key and at
+    /// which path failed to decode.
+    private static func describe(_ error: DecodingError) -> String {
+        switch error {
+        case .typeMismatch(let type, let context):
+            return "typeMismatch: expected \(type) at \(codingPath(context.codingPath)) — \(context.debugDescription)"
+        case .valueNotFound(let type, let context):
+            return "valueNotFound: \(type) at \(codingPath(context.codingPath)) — \(context.debugDescription)"
+        case .keyNotFound(let key, let context):
+            return "keyNotFound: '\(key.stringValue)' at \(codingPath(context.codingPath)) — \(context.debugDescription)"
+        case .dataCorrupted(let context):
+            return "dataCorrupted at \(codingPath(context.codingPath)) — \(context.debugDescription)"
+        @unknown default:
+            return "unknown DecodingError"
+        }
+    }
+
+    private static func codingPath(_ path: [CodingKey]) -> String {
+        if path.isEmpty { return "<root>" }
+        return path.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
+    }
+
     // Fetch Weather Data (Daily or Hourly)
     func fetchWeatherData(
         latitude: Double,
@@ -40,26 +63,54 @@ struct WeatherService {
         }
 
         URLSession.shared.dataTask(with: url) { data, response, error in
-            if error != nil {
+            print("📡 WeatherService URL: \(url.absoluteString)")
+
+            if let error = error {
+                print("❌ WeatherService Transport Error: \(error.localizedDescription)")
                 completion(.failure(.requestFailed))
                 return
             }
 
-            guard let httpResponse = response as? HTTPURLResponse, 200...299 ~= httpResponse.statusCode else {
+            guard let httpResponse = response as? HTTPURLResponse else {
+                print("❌ WeatherService: Response was not an HTTPURLResponse")
+                completion(.failure(.badResponse))
+                return
+            }
+
+            print("📡 WeatherService HTTP Status: \(httpResponse.statusCode)")
+
+            guard 200...299 ~= httpResponse.statusCode else {
                 completion(.failure(.badResponse))
                 return
             }
 
             guard let data = data else {
+                print("❌ WeatherService: Response body was nil")
                 completion(.failure(.requestFailed))
                 return
+            }
+
+            // Print the first ~2000 chars of the body so the user can see what
+            // shape is actually arriving. Trim aggressively to keep the console readable.
+            let previewLen = min(data.count, 2000)
+            let previewData = data.prefix(previewLen)
+            let previewString = String(data: previewData, encoding: .utf8) ?? "<non-utf8 body of \(data.count) bytes>"
+            print("📡 WeatherService Raw Body (\(data.count) bytes, first \(previewLen)):")
+            print(previewString)
+            if data.count > previewLen {
+                print("… [truncated, total \(data.count) bytes]")
             }
 
             do {
                 let responseData = try JSONDecoder().decode(WeatherResponse.self, from: data)
                 let intervals = responseData.data.timelines.first?.intervals ?? []
+                print("✅ WeatherService Decoded \(intervals.count) intervals")
                 completion(.success(intervals))
             } catch {
+                print("❌ WeatherService Decoding Error: \(error)")
+                if let decodingError = error as? DecodingError {
+                    print("❌ WeatherService Decoding Detail: \(Self.describe(decodingError))")
+                }
                 completion(.failure(.decodingFailed))
             }
         }.resume()
@@ -100,7 +151,7 @@ struct WeatherService {
                         precipitationProbability: interval.values.precipitationProbability,
                         precipitationType: interval.values.precipitationType,
                         precipitationAccumulation: interval.values.precipitationAccumulation,
-                        cloudCover: Double(interval.values.cloudCover ?? 0), // Convert to Double
+                        cloudCover: interval.values.cloudCover,
                         cloudBase: interval.values.cloudBase,
                         cloudCeiling: interval.values.cloudCeiling,
                         visibility: interval.values.visibility,

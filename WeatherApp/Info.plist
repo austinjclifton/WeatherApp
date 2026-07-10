@@ -2,9 +2,68 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Bundle identity (required for device install). $(...) values are expanded from the
+	     Xcode build settings at build time (PRODUCT_BUNDLE_IDENTIFIER, CURRENT_PROJECT_VERSION,
+	     MARKETING_VERSION, IPHONEOS_DEPLOYMENT_TARGET, EXECUTABLE_NAME, PRODUCT_NAME). -->
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>MinimumOSVersion</key>
+	<string>$(IPHONEOS_DEPLOYMENT_TARGET)</string>
+	<key>UIDeviceFamily</key>
+	<array>
+		<integer>1</integer>
+		<integer>2</integer>
+	</array>
+
+	<!-- Launch screen and orientations -->
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<true/>
+	</dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+
+	<!-- Privacy / usage descriptions -->
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>WeatherApp needs your location to provide accurate weather data.</string>
+
+	<!-- Phase 1: backend proxy URL. Read at runtime via AppConfig.backendBaseURL.
+	     IMPORTANT: this must stay in sync with Config.xcconfig. Xcode 26 is not currently
+	     expanding the xcconfig variable into this file, so the URL is a literal here.
+	     The .gitignore ensures the Tomorrow.io key never lands in the iOS bundle. -->
 	<key>BACKEND_BASE_URL</key>
-	<string>$(BACKEND_BASE_URL)</string>
+	<string>https://weather-proxy.cliftonweatherapp.workers.dev</string>
 </dict>
 </plist>

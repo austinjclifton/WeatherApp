@@ -1,18 +1,22 @@
 # macOS
 .DS_Store
 
-# Xcode
+# Xcode — user-specific state and local build outputs
 *.xcuserstate
+*.xcuserdatad/
 xcuserdata/
 DerivedData/
 build/
+build-iphone/
+build-verify/
+*.xcodeproj/project.xcworkspace/xcuserdata/
 
-# Cloudflare Worker — local-only secrets
+# Cloudflare Worker — local-only secrets and tooling state
 backend/weather-proxy/.dev.vars
 backend/weather-proxy/.dev.vars.*
-backend/weather-proxy/node_modules/
+backend/weather-proxy/.wrangler/
 
-# Node (in case the worker folder ever gets package.json / package-lock.json)
+# Node — only relevant if the worker folder ever gets a package.json
 node_modules/
 npm-debug.log*
 
@@ -22,4 +26,3 @@ npm-debug.log*
 Packages/
 Package.pins
 Package.resolved
-*.xcodeproj/project.xcworkspace/xcuserdata/

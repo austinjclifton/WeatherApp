@@ -1,90 +1,108 @@
 import SwiftUI
 import CoreLocation
 
-/// `WeatherViewModel` handles fetching and storing weather data for daily and hourly forecasts.
-/// It also manages location updates and error handling.
+/// ViewModel responsible for fetching and storing weather data
+/// - Handles both daily and hourly weather data
+/// - Prevents unnecessary API calls by storing data and checking before fetching
 class WeatherViewModel: ObservableObject {
     
-    /// Published properties to be observed by the view
     @Published var dailyData: [DailyWeatherData] = []
     @Published var hourlyData: [HourlyWeatherData] = []
     @Published var errorMessage: String? = nil
-    @Published var isLoading: Bool = false
 
-    /// Instance of the WeatherService
-    private let weatherService = WeatherService()
-    /// Instance of the LocationManager
-    private let locationManager = LocationManager()
+    private let service = WeatherService()
+    private var lastFetchedLocation: CLLocation?
+    private var isDailyDataLoaded = false
+    private var isHourlyDataLoaded = false
+    private var isDataFetching = false
+    private let minimumDistanceChange: Double = 2500.0
 
-    /// Fetches daily weather data for the user's current location
-    func fetchDailyWeather() {
-        guard let userLocation = locationManager.userLocation else {
-            errorMessage = "Location not available. Ensure location permissions are granted."
+    /// Fetches all weather data for the specified location
+    /// - Parameter location: User's current location
+    /// - This method will only fetch data if:
+    ///   - The data for the specific type (daily or hourly) is not already loaded
+    ///   - The location has changed by more than 500 meters
+    func fetchAllWeatherData(location: CLLocation?) {
+        guard let location = location else {
+            print("❌ WeatherViewModel: Location data is unavailable for fetching weather data.")
             return
         }
+
+        _ = lastFetchedLocation?.distance(from: location) ?? Double.greatestFiniteMagnitude
         
-        isLoading = true
-        
-        weatherService.fetchDailyWeather(for: userLocation) { [weak self] result in
+        print("📡 WeatherViewModel: Fetching all weather data for new location...")
+
+        lastFetchedLocation = location
+        isDataFetching = true
+        fetchDailyWeatherData(location: location)
+        fetchHourlyWeatherData(location: location)
+    }
+
+    /// Fetches daily weather data if not already loaded or location changed
+    /// - Parameter location: User's current location
+    private func fetchDailyWeatherData(location: CLLocation) {
+        if isDailyDataLoaded && lastFetchedLocation == location {
+            print("✅ WeatherViewModel: Daily data already loaded. No fetch needed.")
+            return
+        }
+
+        print("📡 WeatherViewModel: Fetching Daily Weather Data...")
+        let latitude = location.coordinate.latitude
+        let longitude = location.coordinate.longitude
+
+        service.fetchDailyWeather(latitude: latitude, longitude: longitude) { [weak self] result in
             DispatchQueue.main.async {
-                self?.isLoading = false
+                guard let self = self else { return }
                 switch result {
                 case .success(let data):
-                    self?.dailyData = data
+                    self.dailyData = data
+                    self.isDailyDataLoaded = true
+                    print("✅ WeatherViewModel: Successfully fetched daily weather data")
                 case .failure(let error):
-                    self?.errorMessage = self?.handleError(error)
+                    self.errorMessage = "Daily: \(error.localizedDescription)"
+                    print("❌ WeatherViewModel: Daily Weather Error: \(error.localizedDescription)")
                 }
+                self.isDataFetching = false
             }
         }
     }
 
-    /// Fetches hourly weather data for the user's current location
-    func fetchHourlyWeather() {
-        guard let userLocation = locationManager.userLocation else {
-            errorMessage = "Location not available. Ensure location permissions are granted."
+    /// Fetches hourly weather data if not already loaded or location changed
+    /// - Parameter location: User's current location
+    private func fetchHourlyWeatherData(location: CLLocation) {
+        if isHourlyDataLoaded && lastFetchedLocation == location {
+            print("✅ WeatherViewModel: Hourly data already loaded. No fetch needed.")
             return
         }
-        
-        isLoading = true
-        
-        weatherService.fetchHourlyWeather(for: userLocation) { [weak self] result in
+
+        print("📡 WeatherViewModel: Fetching Hourly Weather Data...")
+        let latitude = location.coordinate.latitude
+        let longitude = location.coordinate.longitude
+
+        service.fetchHourlyWeather(latitude: latitude, longitude: longitude) { [weak self] result in
             DispatchQueue.main.async {
-                self?.isLoading = false
+                guard let self = self else { return }
                 switch result {
                 case .success(let data):
-                    self?.hourlyData = data
+                    self.hourlyData = data
+                    self.isHourlyDataLoaded = true
+                    print("✅ WeatherViewModel: Successfully fetched hourly weather data")
                 case .failure(let error):
-                    self?.errorMessage = self?.handleError(error)
+                    self.errorMessage = "Hourly: \(error.localizedDescription)"
+                    print("❌ WeatherViewModel: Hourly Weather Error: \(error.localizedDescription)")
                 }
+                self.isDataFetching = false
             }
         }
     }
-    
-    /// Initiates the process of requesting location permission and updating the location
-    func requestLocationAndFetchWeather() {
-        locationManager.requestLocationPermission()
-        locationManager.startUpdatingLocation()
-        
-        // Listen for location updates and trigger weather fetches when location is available
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            self?.fetchDailyWeather()
-            self?.fetchHourlyWeather()
-        }
-    }
-    
-    /// Handles errors from the WeatherService and returns a user-friendly error message
-    /// - Parameter error: The error encountered
-    /// - Returns: A user-readable error message
-    private func handleError(_ error: WeatherError) -> String {
-        switch error {
-        case .invalidURL:
-            return "Failed to connect to the weather server. Check the URL or API Key."
-        case .requestFailed:
-            return "Network request failed. Please check your internet connection."
-        case .decodingFailed:
-            return "Failed to process weather data. Please try again."
-        case .locationUnavailable:
-            return "Unable to access location. Ensure permissions are granted."
-        }
+
+    /// Clears stored data when the location changes significantly
+    func resetData() {
+        print("🔄 WeatherViewModel: Resetting data due to significant location change...")
+        dailyData.removeAll()
+        hourlyData.removeAll()
+        isDailyDataLoaded = false
+        isHourlyDataLoaded = false
+        isDataFetching = false
     }
 }

@@ -8,11 +8,25 @@
 
 /* Begin PBXFileReference section */
 		32F39E3D2DCF9200000DCC16 /* WeatherApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WeatherApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AABB0000000000000000A0A1 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		32F39E632DCF964F000DCC16 /* Exceptions for "WeatherApp" folder in "WeatherApp" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 32F39E3C2DCF9200000DCC16 /* WeatherApp */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		32F39E3F2DCF9200000DCC16 /* WeatherApp */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				32F39E632DCF964F000DCC16 /* Exceptions for "WeatherApp" folder in "WeatherApp" target */,
+			);
 			path = WeatherApp;
 			sourceTree = "<group>";
 		};
@@ -32,6 +46,7 @@
 		32F39E342DCF9200000DCC16 = {
 			isa = PBXGroup;
 			children = (
+				AABB0000000000000000A0A1 /* Config.xcconfig */,
 				32F39E3F2DCF9200000DCC16 /* WeatherApp */,
 				32F39E3E2DCF9200000DCC16 /* Products */,
 			);
@@ -128,6 +143,7 @@
 		32F39E462DCF9201000DCC16 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				baseConfigurationReference = AABB0000000000000000A0A1 /* Config.xcconfig */;
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -192,6 +208,7 @@
 		32F39E472DCF9201000DCC16 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				baseConfigurationReference = AABB0000000000000000A0A1 /* Config.xcconfig */;
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -249,13 +266,15 @@
 		32F39E492DCF9201000DCC16 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				baseConfigurationReference = AABB0000000000000000A0A1 /* Config.xcconfig */;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = XX4P9NAQD3;
 				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = WeatherApp/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -277,13 +296,15 @@
 		32F39E4A2DCF9201000DCC16 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				baseConfigurationReference = AABB0000000000000000A0A1 /* Config.xcconfig */;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = XX4P9NAQD3;
 				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = WeatherApp/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

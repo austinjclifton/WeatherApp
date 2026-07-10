@@ -2,11 +2,56 @@ name = "weather-proxy"
 main = "src/index.js"
 compatibility_date = "2024-09-01"
 
-# Secrets (set with `wrangler secret put TOMORROW_IO_API_KEY` — do NOT put it here):
+# KV namespace for rate-limit counters AND weather response cache.
+#
+# Create the production and preview namespaces with:
+#   wrangler kv:namespace create WEATHER_COUNTERS
+#   wrangler kv:namespace create WEATHER_COUNTERS --preview
+# Then paste the returned IDs into `id` and `preview_id` below.
+#
+# The Worker reads/writes these key prefixes (all expirationTtl values are >= 60s,
+# the Cloudflare KV minimum):
+#
+#   Weather response cache (TTL 300s / 5 min):
+#     weather:v1:<roundedLat>:<roundedLon>:<timesteps>:<units>:<sortedFields>
+#
+#   Provider rate-limit counters:
+#     provider:day:YYYY-MM-DD          (TTL ~25h, cap 500)
+#     provider:hour:YYYY-MM-DD-HH      (TTL ~1h,  cap 25)
+#
+#   Per-IP rate-limit counters:
+#     ip:<ip>:minute:YYYY-MM-DD-HH-MM  (TTL 2 min, cap 20)
+#     ip:<ip>:hour:YYYY-MM-DD-HH       (TTL ~1h,  cap 100)
+#
+# Note: a per-second provider counter was removed because Cloudflare KV requires
+# expirationTtl >= 60s. The 25/hour cap still bounds the worst case.
+[[kv_namespaces]]
+binding = "WEATHER_COUNTERS"
+id = "a2776395f5104905b7fcee1cea02e9a2"
+preview_id = "87b3593a04c644e3a228e5dbbf1bd93c"
+
+# Secret (set with `wrangler secret put TOMORROW_IO_API_KEY` — do NOT put it here):
 #   TOMORROW_IO_API_KEY
 #
 # The iOS app calls:
 #   GET $(BACKEND_BASE_URL)/weather?latitude=…&longitude=…&fields=…&timesteps=…&units=…
+#
+# The Worker:
+#   - Validates input
+#   - Applies per-IP rate limit (KV)
+#   - Looks up the KV weather cache (key: weather:v1:…). On HIT, returns the
+#     cached body with X-Weather-Cache: HIT, X-Provider-Call: 0.
+#   - On MISS: applies global provider rate limit (KV), calls Tomorrow.io,
+#     increments provider counters, stores the 200 body in KV (TTL 300s).
+#     Returns with X-Weather-Cache: MISS, X-Provider-Call: 1.
+#   - Returns 429 with Retry-After when over limit.
+#
+# All client-facing responses include:
+#   Cache-Control: private, max-age=300
+#   Content-Type: application/json; charset=utf-8
+#   CORS headers
+#   X-Weather-Cache: HIT | MISS | BYPASS
+#   X-Provider-Call: 0 | 1
 #
 # Phase 1 only exposes /weather. /v1/summarize (AI summary) is intentionally NOT here yet.
 
