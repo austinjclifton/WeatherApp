@@ -6,6 +6,7 @@
 *.xcuserdatad/
 xcuserdata/
 DerivedData/
+.codex-derived-data/
 build/
 build-iphone/
 build-verify/

@@ -13,30 +13,30 @@ struct DailyWeatherData: Identifiable, Decodable {
     let temperatureMin: Double?         // Minimum temperature for the day
     let dewPoint: Double?               // Dew point temperature
     let humidity: Double?               // Humidity percentage
-    let windSpeed: Double?              // Wind speed in km/h
+    let windSpeed: Double?              // Wind speed in configured provider units
     let windDirection: Double?          // Wind direction in degrees
-    let windGust: Double?               // Wind gust in km/h
+    let windGust: Double?               // Wind gust in configured provider units
     let pressureSeaLevel: Double?       // Sea level pressure
     let pressureSurfaceLevel: Double?   // Surface level pressure
     let precipitationProbability: Int?  // Precipitation probability percentage
     let precipitationType: Int?         // Precipitation type (1: Rain, 2: Snow, etc.)
-    let precipitationAccumulation: Double?  // Accumulated precipitation in mm
+    let precipitationAccumulation: Double?  // Accumulated precipitation in configured provider units
     let cloudCover: Double?             // Cloud cover percentage
-    let cloudBase: Double?              // Cloud base height in km
-    let cloudCeiling: Double?           // Cloud ceiling height in km
-    let visibility: Double?             // Visibility distance in km
+    let cloudBase: Double?              // Cloud base height in configured provider units
+    let cloudCeiling: Double?           // Cloud ceiling height in configured provider units
+    let visibility: Double?             // Visibility distance in configured provider units
     let uvIndex: Int?                   // UV index
     let uvHealthConcern: Int?           // UV health concern level
     let thunderstormProbability: Int?   // Thunderstorm probability percentage
     let moonPhase: Int?                 // Moon phase indicator (0-7)
-    let snowAccumulation: Double?       // Accumulated snowfall in mm
-    let snowAccumulationLwe: Double?    // Liquid water equivalent of snow accumulation in mm
-    let iceAccumulation: Double?        // Ice accumulation in mm
-    let iceAccumulationLwe: Double?     // Liquid water equivalent of ice accumulation in mm
+    let snowAccumulation: Double?       // Accumulated snowfall in configured provider units
+    let snowAccumulationLwe: Double?    // Liquid water equivalent of snow accumulation in configured provider units
+    let iceAccumulation: Double?        // Ice accumulation in configured provider units
+    let iceAccumulationLwe: Double?     // Liquid water equivalent of ice accumulation in configured provider units
     let weatherCodeFullDay: Int?        // Weather code representing the day's weather
     let sunriseTime: String?            // Sunrise time in ISO 8601 format
     let sunsetTime: String?             // Sunset time in ISO 8601 format
-    let evapotranspiration: Double?     // Evapotranspiration in mm
+    let evapotranspiration: Double?     // Evapotranspiration in configured provider units
     let ezHeatStressIndex: Double?      // Ezra-Zohar heat stress index
 
     /// Coding keys are used to map JSON keys to model properties.

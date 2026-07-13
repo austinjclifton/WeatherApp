@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreLocation
+import OSLog
 
 /// ViewModel responsible for fetching and storing weather data
 /// - Handles both daily and hourly weather data
@@ -12,97 +13,214 @@ class WeatherViewModel: ObservableObject {
 
     private let service = WeatherService()
     private var lastFetchedLocation: CLLocation?
+    private var lastSuccessfulFetchAt: Date?
     private var isDailyDataLoaded = false
     private var isHourlyDataLoaded = false
     private var isDataFetching = false
-    private let minimumDistanceChange: Double = 2500.0
+    private var pendingFetchCount = 0
+    private var fetchHadFailure = false
+    private var activeFetchID = 0
+    private let refreshInterval: TimeInterval = 15 * 60
+    private let locationRefreshDistance: CLLocationDistance = 500.0
 
     /// Fetches all weather data for the specified location
     /// - Parameter location: User's current location
-    /// - This method will only fetch data if:
-    ///   - The data for the specific type (daily or hourly) is not already loaded
-    ///   - The location has changed by more than 500 meters
-    func fetchAllWeatherData(location: CLLocation?) {
+    /// - Parameter forceRefresh: Bypasses freshness checks when true.
+    func fetchAllWeatherData(location: CLLocation?, forceRefresh: Bool = false) {
         guard let location = location else {
-            print("❌ WeatherViewModel: Location data is unavailable for fetching weather data.")
+            AppLog.weather.debug("Weather refresh skipped: reason=missingLocation")
             return
         }
 
-        _ = lastFetchedLocation?.distance(from: location) ?? Double.greatestFiniteMagnitude
-        
-        print("📡 WeatherViewModel: Fetching all weather data for new location...")
+        guard !isDataFetching else {
+            AppLog.weather.debug("Weather refresh skipped: reason=inFlight")
+            return
+        }
 
-        lastFetchedLocation = location
+        guard let refreshReason = refreshReason(for: location, forceRefresh: forceRefresh) else {
+            let age = cacheAgeDescription
+            AppLog.weather.debug("Weather refresh skipped: reason=cacheFresh age=\(age, privacy: .public)")
+            return
+        }
+
+        if hasMovedSignificantly(from: lastFetchedLocation, to: location) {
+            AppLog.weather.info("Weather cache reset: reason=locationChanged")
+            resetData()
+        }
+
+        if refreshReason == "cacheStale" {
+            let age = cacheAgeDescription
+            AppLog.weather.debug("Weather cache stale: attempting network refresh age=\(age, privacy: .public)")
+        } else if refreshReason == "cacheMiss" {
+            AppLog.weather.debug("Weather cache miss: noCompleteForecast")
+        }
+
+        AppLog.weather.info("Weather refresh started: reason=\(refreshReason, privacy: .public)")
+
         isDataFetching = true
-        fetchDailyWeatherData(location: location)
-        fetchHourlyWeatherData(location: location)
+        pendingFetchCount = 2
+        fetchHadFailure = false
+        activeFetchID += 1
+        let fetchID = activeFetchID
+        fetchDailyWeatherData(location: location, fetchID: fetchID)
+        fetchHourlyWeatherData(location: location, fetchID: fetchID)
     }
 
-    /// Fetches daily weather data if not already loaded or location changed
+    /// Fetches daily weather data.
     /// - Parameter location: User's current location
-    private func fetchDailyWeatherData(location: CLLocation) {
-        if isDailyDataLoaded && lastFetchedLocation == location {
-            print("✅ WeatherViewModel: Daily data already loaded. No fetch needed.")
-            return
-        }
-
-        print("📡 WeatherViewModel: Fetching Daily Weather Data...")
+    private func fetchDailyWeatherData(location: CLLocation, fetchID: Int) {
         let latitude = location.coordinate.latitude
         let longitude = location.coordinate.longitude
 
         service.fetchDailyWeather(latitude: latitude, longitude: longitude) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                guard self.activeFetchID == fetchID else {
+                    AppLog.weather.debug("Weather response ignored: reason=staleFetch segment=daily")
+                    return
+                }
+
                 switch result {
                 case .success(let data):
                     self.dailyData = data
                     self.isDailyDataLoaded = true
-                    print("✅ WeatherViewModel: Successfully fetched daily weather data")
                 case .failure(let error):
                     self.errorMessage = "Daily: \(error.localizedDescription)"
-                    print("❌ WeatherViewModel: Daily Weather Error: \(error.localizedDescription)")
+                    let reason = Self.logDescription(for: error)
+                    AppLog.weather.error("Weather refresh failed: segment=daily reason=\(reason, privacy: .public)")
                 }
-                self.isDataFetching = false
+                self.finishFetchRequest(location: location, succeeded: result.isSuccess)
             }
         }
     }
 
-    /// Fetches hourly weather data if not already loaded or location changed
+    /// Fetches hourly weather data.
     /// - Parameter location: User's current location
-    private func fetchHourlyWeatherData(location: CLLocation) {
-        if isHourlyDataLoaded && lastFetchedLocation == location {
-            print("✅ WeatherViewModel: Hourly data already loaded. No fetch needed.")
-            return
-        }
-
-        print("📡 WeatherViewModel: Fetching Hourly Weather Data...")
+    private func fetchHourlyWeatherData(location: CLLocation, fetchID: Int) {
         let latitude = location.coordinate.latitude
         let longitude = location.coordinate.longitude
 
         service.fetchHourlyWeather(latitude: latitude, longitude: longitude) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                guard self.activeFetchID == fetchID else {
+                    AppLog.weather.debug("Weather response ignored: reason=staleFetch segment=hourly")
+                    return
+                }
+
                 switch result {
                 case .success(let data):
                     self.hourlyData = data
                     self.isHourlyDataLoaded = true
-                    print("✅ WeatherViewModel: Successfully fetched hourly weather data")
                 case .failure(let error):
                     self.errorMessage = "Hourly: \(error.localizedDescription)"
-                    print("❌ WeatherViewModel: Hourly Weather Error: \(error.localizedDescription)")
+                    let reason = Self.logDescription(for: error)
+                    AppLog.weather.error("Weather refresh failed: segment=hourly reason=\(reason, privacy: .public)")
                 }
-                self.isDataFetching = false
+                self.finishFetchRequest(location: location, succeeded: result.isSuccess)
             }
         }
     }
 
     /// Clears stored data when the location changes significantly
     func resetData() {
-        print("🔄 WeatherViewModel: Resetting data due to significant location change...")
         dailyData.removeAll()
         hourlyData.removeAll()
         isDailyDataLoaded = false
         isHourlyDataLoaded = false
         isDataFetching = false
+        pendingFetchCount = 0
+        fetchHadFailure = false
+        activeFetchID += 1
+        lastFetchedLocation = nil
+        lastSuccessfulFetchAt = nil
+        errorMessage = nil
+    }
+
+    private var hasCompleteForecastData: Bool {
+        isDailyDataLoaded && isHourlyDataLoaded && !dailyData.isEmpty && !hourlyData.isEmpty
+    }
+
+    private func refreshReason(for location: CLLocation, forceRefresh: Bool) -> String? {
+        if forceRefresh { return "forceRefresh" }
+        if !hasCompleteForecastData { return "cacheMiss" }
+        if isDataStale { return "cacheStale" }
+        if hasMovedSignificantly(from: lastFetchedLocation, to: location) { return "locationChanged" }
+        return nil
+    }
+
+    private var isDataStale: Bool {
+        guard let lastSuccessfulFetchAt else { return true }
+        return Date().timeIntervalSince(lastSuccessfulFetchAt) >= refreshInterval
+    }
+
+    private func hasMovedSignificantly(from previousLocation: CLLocation?, to location: CLLocation) -> Bool {
+        guard let previousLocation else { return false }
+        return previousLocation.distance(from: location) >= locationRefreshDistance
+    }
+
+    private func finishFetchRequest(location: CLLocation, succeeded: Bool) {
+        if !succeeded {
+            fetchHadFailure = true
+        }
+
+        pendingFetchCount = max(0, pendingFetchCount - 1)
+
+        guard pendingFetchCount == 0 else { return }
+
+        isDataFetching = false
+
+        if !fetchHadFailure {
+            lastFetchedLocation = location
+            lastSuccessfulFetchAt = Date()
+            errorMessage = nil
+            let currentState = hourlyData.first == nil ? "missing" : "available"
+            AppLog.weather.info("Weather refresh completed: source=network current=\(currentState, privacy: .public) hourlyCount=\(self.hourlyData.count, privacy: .public) dailyCount=\(self.dailyData.count, privacy: .public)")
+        } else {
+            let cacheState = hasCompleteForecastData ? "retained" : "unavailable"
+            let age = cacheAgeDescription
+            AppLog.weather.warning("Weather refresh completed with failure: cache=\(cacheState, privacy: .public) age=\(age, privacy: .public)")
+        }
+    }
+
+    private var cacheAgeDescription: String {
+        guard let lastSuccessfulFetchAt else { return "unknown" }
+        return Self.ageDescription(Date().timeIntervalSince(lastSuccessfulFetchAt))
+    }
+
+    private static func ageDescription(_ interval: TimeInterval) -> String {
+        let seconds = max(0, Int(interval.rounded()))
+        if seconds < 60 { return "\(seconds)s" }
+
+        let minutes = seconds / 60
+        if minutes < 60 { return "\(minutes)m" }
+
+        let hours = minutes / 60
+        let remainingMinutes = minutes % 60
+        return "\(hours)h\(remainingMinutes)m"
+    }
+
+    private static func logDescription(for error: WeatherError) -> String {
+        switch error {
+        case .invalidURL:
+            return "invalidURL"
+        case .requestFailed:
+            return "requestFailed"
+        case .decodingFailed:
+            return "decodingFailed"
+        case .noLocation:
+            return "noLocation"
+        case .badResponse:
+            return "badResponse"
+        case .configurationMissing:
+            return "configurationMissing"
+        }
+    }
+}
+
+private extension Result {
+    var isSuccess: Bool {
+        if case .success = self { return true }
+        return false
     }
 }

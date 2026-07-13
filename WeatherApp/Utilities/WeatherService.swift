@@ -1,5 +1,6 @@
 import Foundation
 import CoreLocation
+import OSLog
 
 enum WeatherError: Error {
     case invalidURL
@@ -11,22 +12,17 @@ enum WeatherError: Error {
 }
 
 struct WeatherService {
-    // The iOS bundle no longer holds a provider API key. All Tomorrow.io traffic is
-    // routed through the backend proxy, which injects the key server-side.
-
-    /// Human-readable breakdown of a `DecodingError`. Used by the debug logging in
-    /// `fetchWeatherData` so the on-device console shows exactly which key and at
-    /// which path failed to decode.
+    /// Human-readable breakdown of a `DecodingError` without logging the response body.
     private static func describe(_ error: DecodingError) -> String {
         switch error {
         case .typeMismatch(let type, let context):
-            return "typeMismatch: expected \(type) at \(codingPath(context.codingPath)) — \(context.debugDescription)"
+            return "typeMismatch: expected \(type) at \(codingPath(context.codingPath)) - \(context.debugDescription)"
         case .valueNotFound(let type, let context):
-            return "valueNotFound: \(type) at \(codingPath(context.codingPath)) — \(context.debugDescription)"
+            return "valueNotFound: \(type) at \(codingPath(context.codingPath)) - \(context.debugDescription)"
         case .keyNotFound(let key, let context):
-            return "keyNotFound: '\(key.stringValue)' at \(codingPath(context.codingPath)) — \(context.debugDescription)"
+            return "keyNotFound: '\(key.stringValue)' at \(codingPath(context.codingPath)) - \(context.debugDescription)"
         case .dataCorrupted(let context):
-            return "dataCorrupted at \(codingPath(context.codingPath)) — \(context.debugDescription)"
+            return "dataCorrupted at \(codingPath(context.codingPath)) - \(context.debugDescription)"
         @unknown default:
             return "unknown DecodingError"
         }
@@ -35,6 +31,19 @@ struct WeatherService {
     private static func codingPath(_ path: [CodingKey]) -> String {
         if path.isEmpty { return "<root>" }
         return path.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
+    }
+
+    private static func httpFailureReason(statusCode: Int) -> String {
+        switch statusCode {
+        case 408:
+            return "timeout"
+        case 429:
+            return "rateLimited"
+        case 500...599:
+            return "serviceUnavailable"
+        default:
+            return "httpStatus"
+        }
     }
 
     // Fetch Weather Data (Daily or Hourly)
@@ -50,7 +59,7 @@ struct WeatherService {
 
         guard let baseURL = Constants.baseURL, !baseURL.isEmpty else {
             completion(.failure(.configurationMissing))
-            print("❌ WeatherService: BACKEND_BASE_URL is not configured. Set it in Config.xcconfig.")
+            AppLog.network.error("Weather API request failed: reason=missingBackendBaseURL")
             return
         }
 
@@ -58,58 +67,54 @@ struct WeatherService {
 
         guard let url = URL(string: urlString) else {
             completion(.failure(.invalidURL))
-            print("❌ WeatherService: Invalid URL: \(urlString)")
+            AppLog.network.error("Weather API request failed: timestep=\(timesteps, privacy: .public) reason=invalidURL")
             return
         }
 
         URLSession.shared.dataTask(with: url) { data, response, error in
-            print("📡 WeatherService URL: \(url.absoluteString)")
-
             if let error = error {
-                print("❌ WeatherService Transport Error: \(error.localizedDescription)")
+                let detail = error.localizedDescription
+                AppLog.network.error("Weather API request failed: timestep=\(timesteps, privacy: .public) reason=transport detail=\(detail, privacy: .public)")
                 completion(.failure(.requestFailed))
                 return
             }
 
             guard let httpResponse = response as? HTTPURLResponse else {
-                print("❌ WeatherService: Response was not an HTTPURLResponse")
+                AppLog.network.error("Weather API request failed: timestep=\(timesteps, privacy: .public) reason=badResponse")
                 completion(.failure(.badResponse))
                 return
             }
 
-            print("📡 WeatherService HTTP Status: \(httpResponse.statusCode)")
+            let cacheHeader = httpResponse.value(forHTTPHeaderField: "X-Weather-Cache") ?? "unknown"
+            let providerCallHeader = httpResponse.value(forHTTPHeaderField: "X-Provider-Call") ?? "unknown"
 
             guard 200...299 ~= httpResponse.statusCode else {
+                let reason = Self.httpFailureReason(statusCode: httpResponse.statusCode)
+                let bodyBytes = data?.count ?? 0
+                AppLog.network.error("Weather API request failed: timestep=\(timesteps, privacy: .public) status=\(httpResponse.statusCode, privacy: .public) reason=\(reason, privacy: .public) cache=\(cacheHeader, privacy: .public) providerCall=\(providerCallHeader, privacy: .public) bodyBytes=\(bodyBytes, privacy: .public)")
                 completion(.failure(.badResponse))
                 return
             }
 
             guard let data = data else {
-                print("❌ WeatherService: Response body was nil")
+                AppLog.network.error("Weather API request failed: timestep=\(timesteps, privacy: .public) reason=missingBody cache=\(cacheHeader, privacy: .public) providerCall=\(providerCallHeader, privacy: .public)")
                 completion(.failure(.requestFailed))
                 return
             }
 
-            // Print the first ~2000 chars of the body so the user can see what
-            // shape is actually arriving. Trim aggressively to keep the console readable.
-            let previewLen = min(data.count, 2000)
-            let previewData = data.prefix(previewLen)
-            let previewString = String(data: previewData, encoding: .utf8) ?? "<non-utf8 body of \(data.count) bytes>"
-            print("📡 WeatherService Raw Body (\(data.count) bytes, first \(previewLen)):")
-            print(previewString)
-            if data.count > previewLen {
-                print("… [truncated, total \(data.count) bytes]")
-            }
+            AppLog.network.debug("Weather API response received: timestep=\(timesteps, privacy: .public) status=\(httpResponse.statusCode, privacy: .public) cache=\(cacheHeader, privacy: .public) providerCall=\(providerCallHeader, privacy: .public) bytes=\(data.count, privacy: .public)")
 
             do {
                 let responseData = try JSONDecoder().decode(WeatherResponse.self, from: data)
                 let intervals = responseData.data.timelines.first?.intervals ?? []
-                print("✅ WeatherService Decoded \(intervals.count) intervals")
                 completion(.success(intervals))
             } catch {
-                print("❌ WeatherService Decoding Error: \(error)")
                 if let decodingError = error as? DecodingError {
-                    print("❌ WeatherService Decoding Detail: \(Self.describe(decodingError))")
+                    let detail = Self.describe(decodingError)
+                    AppLog.network.error("Weather API decode failed: timestep=\(timesteps, privacy: .public) detail=\(detail, privacy: .public) bytes=\(data.count, privacy: .public)")
+                } else {
+                    let detail = String(describing: error)
+                    AppLog.network.error("Weather API decode failed: timestep=\(timesteps, privacy: .public) detail=\(detail, privacy: .public) bytes=\(data.count, privacy: .public)")
                 }
                 completion(.failure(.decodingFailed))
             }
@@ -191,7 +196,8 @@ struct WeatherService {
             "sleetAccumulation", "sleetAccumulationLwe",
             "cloudBase", "cloudCeiling", "cloudCover", "visibility",
             "uvIndex", "uvHealthConcern", "thunderstormProbability",
-            "evapotranspiration", "ezHeatStressIndex"
+            "evapotranspiration", "ezHeatStressIndex",
+            "weatherCode"
         ]
 
         fetchWeatherData(latitude: latitude, longitude: longitude, timesteps: "1h", fields: fields) { result in
@@ -230,7 +236,8 @@ struct WeatherService {
                         uvHealthConcern: interval.values.uvHealthConcern,
                         thunderstormProbability: interval.values.thunderstormProbability,
                         evapotranspiration: interval.values.evapotranspiration,
-                        ezHeatStressIndex: interval.values.ezHeatStressIndex
+                        ezHeatStressIndex: interval.values.ezHeatStressIndex,
+                        weatherCode: interval.values.weatherCode
                     )
                 }
                 completion(.success(hourlyData))

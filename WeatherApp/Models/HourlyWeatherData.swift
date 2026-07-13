@@ -10,41 +10,42 @@ struct HourlyWeatherData: Identifiable, Decodable {
     let temperatureApparent: Double?     // Feels like temperature
     let dewPoint: Double?                // Dew point temperature
     let humidity: Double?                // Humidity percentage
-    let windSpeed: Double?               // Wind speed in km/h
+    let windSpeed: Double?               // Wind speed in configured provider units
     let windDirection: Double?           // Wind direction in degrees
-    let windGust: Double?                // Wind gust in km/h
+    let windGust: Double?                // Wind gust in configured provider units
     let pressureSeaLevel: Double?        // Sea level pressure in hPa
     let pressureSurfaceLevel: Double?    // Surface level pressure in hPa
 
     /// Precipitation Data
-    let precipitationIntensity: Double?  // Precipitation intensity in mm/hr
+    let precipitationIntensity: Double?  // Precipitation intensity in configured provider units
     let precipitationProbability: Int?   // Precipitation probability percentage
     let precipitationType: Int?          // Precipitation type (1: Rain, 2: Snow, etc.)
-    let rainIntensity: Double?           // Rain intensity in mm/hr
-    let freezingRainIntensity: Double?   // Freezing rain intensity in mm/hr
-    let sleetIntensity: Double?          // Sleet intensity in mm/hr
-    let snowIntensity: Double?           // Snow intensity in mm/hr
+    let rainIntensity: Double?           // Rain intensity in configured provider units
+    let freezingRainIntensity: Double?   // Freezing rain intensity in configured provider units
+    let sleetIntensity: Double?          // Sleet intensity in configured provider units
+    let snowIntensity: Double?           // Snow intensity in configured provider units
 
     /// Accumulation Data
-    let snowAccumulation: Double?        // Snow accumulation in mm
-    let snowAccumulationLwe: Double?     // Liquid water equivalent of snow accumulation in mm
-    let iceAccumulation: Double?         // Ice accumulation in mm
-    let iceAccumulationLwe: Double?      // Liquid water equivalent of ice accumulation in mm
-    let sleetAccumulation: Double?       // Sleet accumulation in mm
-    let sleetAccumulationLwe: Double?    // Liquid water equivalent of sleet accumulation in mm
+    let snowAccumulation: Double?        // Snow accumulation in configured provider units
+    let snowAccumulationLwe: Double?     // Liquid water equivalent of snow accumulation in configured provider units
+    let iceAccumulation: Double?         // Ice accumulation in configured provider units
+    let iceAccumulationLwe: Double?      // Liquid water equivalent of ice accumulation in configured provider units
+    let sleetAccumulation: Double?       // Sleet accumulation in configured provider units
+    let sleetAccumulationLwe: Double?    // Liquid water equivalent of sleet accumulation in configured provider units
 
     /// Cloud and Visibility Data
-    let cloudBase: Double?               // Cloud base height in km
-    let cloudCeiling: Double?            // Cloud ceiling height in km
+    let cloudBase: Double?               // Cloud base height in configured provider units
+    let cloudCeiling: Double?            // Cloud ceiling height in configured provider units
     let cloudCover: Double?              // Cloud cover percentage 0-100. Tomorrow.io returns fractional values like 25.08, so this is Double, not Int.
-    let visibility: Double?              // Visibility distance in km
+    let visibility: Double?              // Visibility distance in configured provider units
 
     /// UV and Heat Stress Data
     let uvIndex: Int?                    // UV index
     let uvHealthConcern: Int?            // UV health concern level
     let thunderstormProbability: Int?    // Thunderstorm probability percentage
-    let evapotranspiration: Double?      // Evapotranspiration in mm
+    let evapotranspiration: Double?      // Evapotranspiration in configured provider units
     let ezHeatStressIndex: Double?       // Ezra-Zohar heat stress index
+    let weatherCode: Int?                // Per-hour weather code from Tomorrow.io. Drives the condition icon/title; falls back to inferred logic when nil.
 
     /// Coding keys map JSON keys to Swift property names
     enum CodingKeys: String, CodingKey {
@@ -57,5 +58,6 @@ struct HourlyWeatherData: Identifiable, Decodable {
         case cloudBase, cloudCeiling, cloudCover, visibility
         case uvIndex, uvHealthConcern, thunderstormProbability
         case evapotranspiration, ezHeatStressIndex
+        case weatherCode
     }
 }

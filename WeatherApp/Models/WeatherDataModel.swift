@@ -39,42 +39,43 @@ struct IntervalValues: Decodable {
     let temperatureApparent: Double?         // Apparent temperature (1h, 1d)
     let dewPoint: Double?                    // Dew point temperature (1h, 1d)
     let humidity: Double?                    // Humidity percentage (1h, 1d)
-    let windSpeed: Double?                   // Wind speed in km/h (1h, 1d)
+    let windSpeed: Double?                   // Wind speed in configured provider units (1h, 1d)
     let windDirection: Double?               // Wind direction in degrees (1h, 1d)
-    let windGust: Double?                    // Wind gust in km/h (1h, 1d)
+    let windGust: Double?                    // Wind gust in configured provider units (1h, 1d)
     let pressureSeaLevel: Double?            // Sea level pressure in hPa (1h, 1d)
     let pressureSurfaceLevel: Double?        // Surface level pressure in hPa (1h, 1d)
 
     // Precipitation Data
-    let precipitationIntensity: Double?      // Precipitation intensity in mm/hr (1h)
+    let precipitationIntensity: Double?      // Precipitation intensity in configured provider units (1h)
     let precipitationProbability: Int?       // Precipitation probability percentage (1h, 1d)
     let precipitationType: Int?              // Precipitation type (1h, 1d)
-    let rainIntensity: Double?               // Rain intensity in mm/hr (1h)
-    let freezingRainIntensity: Double?       // Freezing rain intensity in mm/hr (1h)
-    let sleetIntensity: Double?              // Sleet intensity in mm/hr (1h)
-    let snowIntensity: Double?               // Snow intensity in mm/hr (1h)
+    let rainIntensity: Double?               // Rain intensity in configured provider units (1h)
+    let freezingRainIntensity: Double?       // Freezing rain intensity in configured provider units (1h)
+    let sleetIntensity: Double?              // Sleet intensity in configured provider units (1h)
+    let snowIntensity: Double?               // Snow intensity in configured provider units (1h)
 
     // Accumulation Data
-    let snowAccumulation: Double?            // Snow accumulation in mm (1h, 1d)
+    let snowAccumulation: Double?            // Snow accumulation in configured provider units (1h, 1d)
     let snowAccumulationLwe: Double?         // Liquid water equivalent of snow (1h, 1d)
-    let iceAccumulation: Double?             // Ice accumulation in mm (1h, 1d)
+    let iceAccumulation: Double?             // Ice accumulation in configured provider units (1h, 1d)
     let iceAccumulationLwe: Double?          // Liquid water equivalent of ice (1h, 1d)
-    let sleetAccumulation: Double?           // Sleet accumulation in mm (1h, 1d)
+    let sleetAccumulation: Double?           // Sleet accumulation in configured provider units (1h, 1d)
     let sleetAccumulationLwe: Double?        // Liquid water equivalent of sleet (1h, 1d)
 
     // Cloud and Visibility Data
-    let cloudBase: Double?                   // Cloud base height in km (1h, 1d)
-    let cloudCeiling: Double?                // Cloud ceiling height in km (1h, 1d)
+    let cloudBase: Double?                   // Cloud base height in configured provider units (1h, 1d)
+    let cloudCeiling: Double?                // Cloud ceiling height in configured provider units (1h, 1d)
     let cloudCover: Double?                  // Cloud cover percentage 0-100 (1h, 1d). Tomorrow.io returns fractional values like 25.08, so this is Double, not Int.
-    let visibility: Double?                  // Visibility distance in km (1h, 1d)
+    let visibility: Double?                  // Visibility distance in configured provider units (1h, 1d)
 
     // UV and Heat Stress Data
     let uvIndex: Int?                        // UV index (1h, 1d)
     let uvHealthConcern: Int?                // UV health concern level (1h, 1d)
     let thunderstormProbability: Int?        // Thunderstorm probability percentage (1h, 1d)
-    let evapotranspiration: Double?          // Evapotranspiration in mm (1h, 1d)
+    let evapotranspiration: Double?          // Evapotranspiration in configured provider units (1h, 1d)
     let ezHeatStressIndex: Double?           // Ezra-Zohar heat stress index (1h, 1d)
     let moonPhase: Int?                      // Moon phase (1d only)
+    let weatherCode: Int?                    // Per-interval weather code (1h only). Daily uses weatherCodeFullDay instead.
 
     /// Coding keys map JSON keys to Swift property names
     enum CodingKeys: String, CodingKey {
@@ -89,5 +90,6 @@ struct IntervalValues: Decodable {
         case cloudBase, cloudCeiling, cloudCover, visibility
         case uvIndex, uvHealthConcern, thunderstormProbability
         case evapotranspiration, ezHeatStressIndex, moonPhase
+        case weatherCode
     }
 }

@@ -1,6 +1,7 @@
 import Foundation
 import CoreLocation
 import SwiftUI
+import OSLog
 
 extension Notification.Name {
     static let initialLocationFetched = Notification.Name("initialLocationFetched")
@@ -45,16 +46,18 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     private func fetchLocationName(from location: CLLocation) {
         geocoder.reverseGeocodeLocation(location) { [weak self] placemarks, error in
-            guard let self = self else { return }
-            if let error = error {
-                self.locationName = "Unknown Location"
-                return
-            }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if error != nil {
+                    self.locationName = "Unknown Location"
+                    return
+                }
 
-            if let placemark = placemarks?.first {
-                let city = placemark.locality ?? "Unknown City"
-                let state = placemark.administrativeArea ?? "Unknown State"
-                self.locationName = "\(city), \(state)"
+                if let placemark = placemarks?.first {
+                    let city = placemark.locality ?? "Unknown City"
+                    let state = placemark.administrativeArea ?? "Unknown State"
+                    self.locationName = "\(city), \(state)"
+                }
             }
         }
     }
@@ -62,18 +65,23 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
 
+        // Scene-phase refreshes need the latest location; distance and cache checks still gate network fetches.
+        userLocation = location
+
         let distanceMoved = lastKnownLocation?.distance(from: location) ?? Double.greatestFiniteMagnitude
 
         if lastKnownLocation == nil {
             lastKnownLocation = location
+            AppLog.location.info("Location update triggered weather refresh: reason=initialLocation")
             NotificationCenter.default.post(name: .initialLocationFetched, object: location)
             fetchLocationName(from: location)
             return
         }
 
         if distanceMoved >= minimumDistanceChange {
-            print("📍 LocationManager: Significant location change detected (\(distanceMoved) meters).")
-            
+            let roundedDistance = Int(distanceMoved.rounded())
+            AppLog.location.info("Location update triggered weather refresh: reason=distanceThreshold distanceMeters=\(roundedDistance, privacy: .public)")
+
             lastKnownLocation = location
             NotificationCenter.default.post(name: .significantLocationChange, object: location)
             fetchLocationName(from: location)
@@ -82,6 +90,8 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didChangeAuthorization status: CLAuthorizationStatus) {
         self.authorizationStatus = status
+        let statusDescription = Self.authorizationDescription(status)
+        AppLog.location.info("Location authorization changed: \(statusDescription, privacy: .public)")
 
         switch status {
             case .authorizedWhenInUse, .authorizedAlways:
@@ -92,6 +102,23 @@ class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
                 requestLocationPermission()
             @unknown default:
                 break
+        }
+    }
+
+    private static func authorizationDescription(_ status: CLAuthorizationStatus) -> String {
+        switch status {
+        case .notDetermined:
+            return "notDetermined"
+        case .restricted:
+            return "restricted"
+        case .denied:
+            return "denied"
+        case .authorizedAlways:
+            return "authorizedAlways"
+        case .authorizedWhenInUse:
+            return "authorizedWhenInUse"
+        @unknown default:
+            return "unknown"
         }
     }
 }

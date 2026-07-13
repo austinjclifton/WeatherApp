@@ -52,7 +52,7 @@ const ALLOWED_FIELDS = new Set([
   "iceAccumulation", "iceAccumulationLwe", "sleetAccumulation", "sleetAccumulationLwe",
   "cloudBase", "cloudCeiling", "cloudCover", "visibility",
   "uvIndex", "uvHealthConcern", "thunderstormProbability", "moonPhase",
-  "weatherCodeFullDay", "sunriseTime", "sunsetTime",
+  "weatherCode", "weatherCodeFullDay", "sunriseTime", "sunsetTime",
   "evapotranspiration", "ezHeatStressIndex",
 ]);
 
@@ -127,6 +127,19 @@ function validateFields(raw) {
 
 function roundCoord(n) {
   return Number(n.toFixed(2));
+}
+
+async function sha256Hex(input) {
+  // Hash the (already sorted) fields string into a fixed-length hex digest so
+  // the KV cache key never grows past Cloudflare's 512-byte key limit, no
+  // matter how many fields the client requests. The iOS hourly request lists
+  // ~31 fields, which pushed the un-hashed key to 528 bytes and broke the
+  // Worker with `KV GET failed: 414 ... exceeds key length limit of 512`.
+  const bytes = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 function clientIp(request) {
@@ -205,6 +218,11 @@ async function handleRequest(request, env, ctx) {
   if (request.method !== "GET") {
     return errorResponse(405, "method_not_allowed", "Use GET.");
   }
+  if (url.pathname === "/health") {
+    // Liveness probe. No KV, no Tomorrow.io call, no query params. Safe to
+    // hit from uptime monitors and deploy smoke tests.
+    return jsonResponse({ ok: true, service: "weather-proxy" });
+  }
   if (url.pathname !== "/weather") {
     return errorResponse(404, "not_found", "Unknown endpoint. Use /weather.");
   }
@@ -232,6 +250,7 @@ async function handleRequest(request, env, ctx) {
   const ip = clientIp(request);
   const ipCheck = await checkAndIncrementIpLimits(env.WEATHER_COUNTERS, ip);
   if (!ipCheck.ok) {
+    console.warn(`Weather request rate limited: scope=${ipCheck.scope} current=${ipCheck.current} limit=${ipCheck.limit}`);
     return errorResponse(
       429,
       "rate_limited",
@@ -252,11 +271,16 @@ async function handleRequest(request, env, ctx) {
   }
   const sortedFields = [...fields].sort().join(",");
 
+  // Hash the fields portion of the cache key so the full key stays well under
+  // Cloudflare KV's 512-byte key limit. SHA-256 gives 64 hex chars, collision-
+  // resistant and deterministic for the same (sorted) field set.
+  const fieldsHash = await sha256Hex(sortedFields);
+
   // KV cache key. Reuses the same `WEATHER_COUNTERS` KV namespace that
   // holds the rate-limit counters. No collision because the prefixes
   // (`weather:v1:` vs `provider:day:` / `ip:`) are disjoint.
-  const kvCacheKey = `weather:v1:${normLat}:${normLon}:${timestep}:${units}:${sortedFields}`;
-  console.log("WeatherProxy kvCacheKey:", kvCacheKey);
+  const kvCacheKey = `weather:v1:${normLat}:${normLon}:${timestep}:${units}:${fieldsHash}`;
+  const requestLogContext = `timestep=${timestep} units=${units} fieldCount=${fields.length} fieldsHash=${fieldsHash.slice(0, 12)}`;
 
   // --- KV weather cache lookup ---------------------------------------
   // KV .get returns the raw stored string (or null if absent).
@@ -264,9 +288,9 @@ async function handleRequest(request, env, ctx) {
   // explicit control over the key, the value format, and the TTL — and
   // so we can log hits/misses with confidence.
   const cachedBody = await env.WEATHER_COUNTERS.get(kvCacheKey);
-  console.log("WeatherProxy kvCacheLookup:", cachedBody ? "HIT" : "MISS");
 
   if (cachedBody) {
+    console.debug(`Weather cache hit: source=workerKv ${requestLogContext}`);
     return new Response(cachedBody, {
       status: 200,
       headers: {
@@ -278,10 +302,12 @@ async function handleRequest(request, env, ctx) {
       },
     });
   }
+  console.debug(`Weather cache miss: source=workerKv ${requestLogContext}`);
 
   // --- Cache miss. Check global Tomorrow.io provider limits. ---------
   const providerCheck = await checkAndIncrementProviderLimits(env.WEATHER_COUNTERS);
   if (!providerCheck.ok) {
+    console.warn(`Weather request rate limited: scope=${providerCheck.scope} current=${providerCheck.current} limit=${providerCheck.limit}`);
     return errorResponse(
       429,
       "rate_limited",
@@ -293,6 +319,7 @@ async function handleRequest(request, env, ctx) {
   // --- Read API key --------------------------------------------------
   const apiKey = env.TOMORROW_IO_API_KEY;
   if (!apiKey) {
+    console.error("Weather proxy misconfigured: reason=missingAPIKey");
     return errorResponse(500, "misconfigured", "Server is missing API configuration.");
   }
 
@@ -312,10 +339,12 @@ async function handleRequest(request, env, ctx) {
       headers: { Accept: "application/json" },
     });
   } catch {
+    console.error(`Weather provider request failed: reason=unreachable ${requestLogContext}`);
     return errorResponse(502, "upstream_unreachable", "Could not reach the weather provider.");
   }
 
   if (!upstreamResponse.ok) {
+    console.error(`Weather provider request failed: status=${upstreamResponse.status} ${requestLogContext}`);
     return errorResponse(
       upstreamResponse.status >= 500 ? 502 : 400,
       "upstream_error",
@@ -333,14 +362,10 @@ async function handleRequest(request, env, ctx) {
   // fatal) — we just log the failure.
   try {
     await env.WEATHER_COUNTERS.put(kvCacheKey, body, { expirationTtl: CACHE_TTL_SECONDS });
-    console.log("WeatherProxy kvCachePut: SUCCESS key=", kvCacheKey);
+    console.debug(`Weather cache write completed: ${requestLogContext} ttl=${CACHE_TTL_SECONDS}s`);
   } catch (err) {
-    console.log(
-      "WeatherProxy kvCachePut: FAILED key=",
-      kvCacheKey,
-      "err=",
-      err && err.message ? err.message : err,
-    );
+    const reason = err && err.name ? err.name : "unknown";
+    console.warn(`Weather cache write failed: ${requestLogContext} reason=${reason}`);
   }
 
   return new Response(body, {
@@ -364,7 +389,7 @@ export default {
     } catch (err) {
       // Log the full error server-side (visible in `wrangler tail`).
       console.error(
-        "Worker exception:",
+        "Weather proxy unhandled exception:",
         err && err.stack ? err.stack : String(err),
       );
       // Return a sanitized error to the client. Never include the TOMORROW_IO_API_KEY
